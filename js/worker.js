@@ -4,6 +4,24 @@ env.allowLocalModels = false;   // models come from Hugging Face once, then from
 env.useWasmCache = false;       // the service worker already keeps the runtime
 const base = new URL('../vendor/', import.meta.url).href;
 let asr, model;
+
+// Fetch the engine here rather than inside ONNX Runtime, so it can be retried and a failure says what happened.
+async function getEngine(url) {
+  let why;
+  for (let i = 0; i < 3; i++) {
+    let got = 0;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('the site answered ' + r.status);
+      const parts = [], reader = r.body.getReader();
+      for (let x; !(x = await reader.read()).done;) { parts.push(x.value); got += x.value.length; }
+      const out = new Uint8Array(got);
+      let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
+      return out;
+    } catch (e) { why = `${e.message}, after ${(got / 1e6).toFixed(1)} MB`; await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); }
+  }
+  throw new Error(`The speech engine could not be downloaded (${why}). Check the connection and try again.`);
+}
 postMessage({ type: 'ready' }); // the library loaded, so a later failure has another cause
 
 onmessage = async ({ data: m }) => {
@@ -11,6 +29,7 @@ onmessage = async ({ data: m }) => {
     if (m.cmd === 'load') {
       const v = m.device === 'webgpu' || !m.noAsyncify ? 'ort-wasm-simd-threaded.asyncify' : 'ort-wasm-simd-threaded';
       env.backends.onnx.wasm.wasmPaths = { mjs: `${base}${v}.mjs`, wasm: `${base}${v}.wasm` };
+      env.backends.onnx.wasm.wasmBinary = await getEngine(`${base}${v}.wasm`);
       env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       const t = performance.now(), files = {};
       asr = await pipeline('automatic-speech-recognition', m.repo, {

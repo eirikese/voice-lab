@@ -1,4 +1,4 @@
-const APP = 'app-2', RUNTIME = 'runtime-4.3.2';
+const APP = 'app-3', RUNTIME = 'runtime-4.3.2';
 const SHELL = ['./', 'app.css', 'manifest.webmanifest', 'js/app.js', 'js/models.js', 'js/wer.js', 'js/db.js', 'js/audio.js', 'js/online.js', 'js/worker.js', 'js/engine.js',
   'fonts/bricolage.woff2', 'fonts/commissioner.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'sample/jfk.wav'];
 
@@ -19,7 +19,10 @@ self.addEventListener('fetch', (e) => {
     let r = await caches.match(page ? './' : e.request, { ignoreSearch: true });
     if (!r) {
       r = await fetch(e.request);
-      if (r.ok && u.pathname.includes('/vendor/')) { const c = await caches.open(RUNTIME); await c.put(e.request, r.clone()); }
+      if (r.ok && u.pathname.includes('/vendor/')) { // Store first, then serve the stored copy. If storing fails, still pass the file on.
+        const c = await caches.open(RUNTIME);
+        try { await c.put(e.request, r); r = await c.match(e.request); if (!r) throw 0; } catch { r = await fetch(e.request.url); }
+      }
     }
     // GitHub Pages can't send these headers. They unlock multi-threaded models.
     const h = new Headers(r.headers);
