@@ -309,7 +309,7 @@ async function download(m) {
     try { await tryIt(v); }
     catch (e) {
       const d = downloads[m.id]; d?.eng?.end();
-      if (d?.cancelled || v.device !== 'webgpu' || !navigator.onLine || /fetch|404|401|locate/i.test(e.message)) throw e;
+      if (d?.cancelled || v.device !== 'webgpu' || !navigator.onLine || /fetch|404|401|locate|speech library/i.test(e.message)) throw e;
       await tryIt(variant(m, gpu, 'cpu'), 'The graphics chip could not run it');
     }
     toast(`${m.name} is ready to use offline.`);

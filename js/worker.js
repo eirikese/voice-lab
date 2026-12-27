@@ -4,6 +4,7 @@ env.allowLocalModels = false;   // models come from Hugging Face once, then from
 env.useWasmCache = false;       // the service worker already keeps the runtime
 const base = new URL('../vendor/', import.meta.url).href;
 let asr, model;
+postMessage({ type: 'ready' }); // the library loaded, so a later failure has another cause
 
 onmessage = async ({ data: m }) => {
   try {
