@@ -6,8 +6,13 @@ const base = new URL('../vendor/', import.meta.url).href;
 let asr, model;
 
 // Fetch the engine here rather than inside ONNX Runtime, so it can be retried and a failure says what happened.
+// It is stored here too, and `stored` reports whether that worked, because offline use depends on it.
+const RUNTIME = 'runtime-4.3.2'; // same name as in sw.js
+let stored = '';
 async function getEngine(url) {
   let why;
+  const cache = await caches.open(RUNTIME), hit = await cache.match(url);
+  if (hit) return new Uint8Array(await hit.arrayBuffer());
   for (let i = 0; i < 3; i++) {
     let got = 0;
     try {
@@ -17,6 +22,10 @@ async function getEngine(url) {
       for (let x; !(x = await reader.read()).done;) { parts.push(x.value); got += x.value.length; }
       const out = new Uint8Array(got);
       let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
+      try {
+        await cache.put(url, new Response(out, { headers: { 'Content-Type': 'application/wasm', 'Content-Length': String(got) } }));
+        if (!(await cache.match(url))) throw new Error('it was not kept');
+      } catch (e) { stored = e.message || String(e); }
       return out;
     } catch (e) { why = `${e.message}, after ${(got / 1e6).toFixed(1)} MB`; await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); }
   }
@@ -43,7 +52,7 @@ onmessage = async ({ data: m }) => {
       });
       model = asr.model;
       if (m.device === 'webgpu') await asr(new Float32Array(16000), { language: 'en', max_new_tokens: 2 }); // compile shaders
-      postMessage({ type: 'done', id: m.id, ms: performance.now() - t, threads: env.backends.onnx.wasm.numThreads });
+      postMessage({ type: 'done', id: m.id, ms: performance.now() - t, notStored: stored, threads: env.backends.onnx.wasm.numThreads });
     } else {
       const t = performance.now();
       const lang = m.lang === 'auto' ? await detect(m.pcm) : m.lang;

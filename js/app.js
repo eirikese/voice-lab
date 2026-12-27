@@ -299,7 +299,8 @@ async function download(m) {
       if (li && $('progress', li)) { $('progress', li).value = Math.min(1, d.loaded / d.total); $('[data-dl]', li).textContent = dlText(d); }
     });
     render();
-    await d.eng.load(m.repo, v);
+    const { notStored } = await d.eng.load(m.repo, v);
+    if (notStored) note = `Needs internet: the speech engine could not be stored (${notStored})`;
     d.eng.end(); delete downloads[m.id];
     S.installs[m.id] = { ...v, mb: v.mb || d.loaded / 1e6, on: true, note };
     await save();
@@ -312,7 +313,7 @@ async function download(m) {
       if (d?.cancelled || v.device !== 'webgpu' || !navigator.onLine || /fetch|404|401|locate|speech library|speech engine/i.test(e.message)) throw e;
       await tryIt(variant(m, gpu, 'cpu'), 'The graphics chip could not run it');
     }
-    toast(`${m.name} is ready to use offline.`);
+    toast(S.installs[m.id].note?.startsWith('Needs internet') ? `${m.name} works, but only with internet for now.` : `${m.name} is ready to use offline.`);
   } catch (e) {
     const d = downloads[m.id]; d?.eng?.end();
     if (d?.cancelled) delete downloads[m.id]; else downloads[m.id] = { error: explain(e) };
